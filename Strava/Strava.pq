@@ -440,6 +440,9 @@ StravaData.Page = (url as text, optional page as number, optional contentType as
 
         //ValueWaitFor(producer as function, interval as function, optional count as number) 
         // https://learn.microsoft.com/en-us/power-query/wait-retry
+        // Status codes to retry: 429 = rate limit, 5xx = temporary server fault (597 is a non-standard Strava code)
+        RetryCodes = {429, 500, 502, 503, 504, 597},
+
          content = ValueWaitFor(
         (iteration) =>                                                        // 1st argument in ValueWaitFor() The Task to be (possibly) retried.
             let
@@ -448,21 +451,21 @@ StravaData.Page = (url as text, optional page as number, optional contentType as
                      Web.Contents(url, [
                                       //  Headers=[Authorization="Bearer " & BearerToken]  // Remove line when creating visual studio custom connector
                                         Query = queryOptions
-                                        , ManualStatusHandling = {429}
+                                        , ManualStatusHandling = RetryCodes
                                         , IsRetry = iteration > 0 
                                         ])
                  else
                      Web.Contents(url, [
                                        // Headers=[Authorization="Bearer " & BearerToken] // Remove line when creating visual studio custom connector
-                                        ManualStatusHandling = {429}
+                                        ManualStatusHandling = RetryCodes
                                         , IsRetry = iteration > 0                                         
                                         ]),
 
                 status = Value.Metadata(result)[Response.Status],
 
-                 actualResult = if status = 429 then null else result               
+                 actualResult = if List.Contains(RetryCodes, status) then null else result               
             in
-                actualResult,                                                                        // Will return null if a retry is required (429 error) or 
+                actualResult,                                                                        // Will return null if a retry is required (status in RetryCodes) or 
             
 
             (iteration) => if iteration = 0 then #duration(0, 0, 0, 0) else #duration(0, 0, 0, Number.Power(2, iteration)) , // 2nd argument in ValueWaitFor()  delay - 
